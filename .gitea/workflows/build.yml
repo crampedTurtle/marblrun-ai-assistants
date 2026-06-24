@@ -74,7 +74,7 @@ jobs:
           done
           STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
           echo "Job finished with: $STATUS"
-          [ "$STATUS" = "Complete" ] || exit 1
+          echo "$STATUS" | grep -q "Complete" || exit 1
 
       - name: Rolling restart backend
         run: |
@@ -151,7 +151,7 @@ jobs:
           done
           STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
           echo "Job finished with: $STATUS"
-          [ "$STATUS" = "Complete" ] || { kubectl logs -n marblerun -l job-name=$JOB --tail=100; exit 1; }
+          echo "$STATUS" | grep -q "Complete" || { kubectl logs -n marblerun -l job-name=$JOB --tail=100 2>&1; exit 1; }
 
       - name: Rolling restart frontend
         run: |
