@@ -19,7 +19,7 @@ spec:
         - name: gitea-registry
       containers:
         - name: frontend
-          image: gitea.s5ops.net/sapphire/marblerun-frontend:latest
+          image: gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-frontend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 3000

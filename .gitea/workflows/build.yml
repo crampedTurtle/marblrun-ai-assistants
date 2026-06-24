@@ -1,12 +1,9 @@
-name: Build & Push
+name: Build & Deploy
 
 on:
   push:
     branches: [main]
-
-env:
-  REGISTRY: gitea.s5ops.net
-  IMAGE_OWNER: sapphire
+  workflow_dispatch:
 
 jobs:
   build-backend:
@@ -14,56 +11,138 @@ jobs:
     steps:
       - name: Checkout
         run: |
-          git clone https://oauth2:${{ secrets.REGISTRY_TOKEN }}@gitea.s5ops.net/${{ github.repository }}.git .
-          git checkout ${{ github.sha }}
+          git clone http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git .
 
-      - name: Write registry credentials to workspace
+      - name: Install tools
         run: |
-          mkdir -p ${{ github.workspace }}/.docker
-          printf '{"auths":{"%s":{"auth":"%s"}}}' \
-            "${{ env.REGISTRY }}" \
-            "$(printf '%s:%s' '${{ secrets.REGISTRY_USER }}' '${{ secrets.REGISTRY_TOKEN }}' | base64 | tr -d '\n')" \
-            > ${{ github.workspace }}/.docker/config.json
+          apk add --no-cache curl git kubectl
 
       - name: Build & push backend
-        uses: docker://gcr.io/kaniko-project/executor:v1.23.0
-        env:
-          DOCKER_CONFIG: ${{ github.workspace }}/.docker
-        with:
-          args: >-
-            --context=dir://${{ github.workspace }}/backend
-            --dockerfile=${{ github.workspace }}/backend/Dockerfile
-            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend:latest
-            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend:${{ github.sha }}
-            --cache=true
-            --cache-repo=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend-cache
+        run: |
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: kaniko-backend-${{ gitea.sha }}
+            namespace: marblerun
+          spec:
+            ttlSecondsAfterFinished: 600
+            template:
+              spec:
+                restartPolicy: Never
+                initContainers:
+                - name: git-clone
+                  image: alpine/git:latest
+                  command:
+                    - git
+                    - clone
+                    - http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git
+                    - /workspace
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                containers:
+                - name: kaniko
+                  image: gcr.io/kaniko-project/executor:latest
+                  args:
+                  - "--context=dir:///workspace/backend"
+                  - "--dockerfile=/workspace/backend/Dockerfile"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-backend:${{ gitea.sha }}"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-backend:latest"
+                  - "--cache=false"
+                  - "--insecure"
+                  - "--skip-tls-verify"
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                  - name: registry-creds
+                    mountPath: /kaniko/.docker
+                volumes:
+                - name: workspace
+                  emptyDir: {}
+                - name: registry-creds
+                  secret:
+                    secretName: gitea-registry-creds
+                    items:
+                    - key: .dockerconfigjson
+                      path: config.json
+          EOF
+          kubectl wait --for=condition=complete \
+            job/kaniko-backend-${{ gitea.sha }} \
+            -n marblerun --timeout=3600s
+
+      - name: Rolling restart backend
+        run: |
+          kubectl rollout restart deployment/marblerun-backend -n marblerun
+          kubectl rollout status deployment/marblerun-backend -n marblerun --timeout=300s
 
   build-frontend:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         run: |
-          git clone https://oauth2:${{ secrets.REGISTRY_TOKEN }}@gitea.s5ops.net/${{ github.repository }}.git .
-          git checkout ${{ github.sha }}
+          git clone http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git .
 
-      - name: Write registry credentials to workspace
+      - name: Install tools
         run: |
-          mkdir -p ${{ github.workspace }}/.docker
-          printf '{"auths":{"%s":{"auth":"%s"}}}' \
-            "${{ env.REGISTRY }}" \
-            "$(printf '%s:%s' '${{ secrets.REGISTRY_USER }}' '${{ secrets.REGISTRY_TOKEN }}' | base64 | tr -d '\n')" \
-            > ${{ github.workspace }}/.docker/config.json
+          apk add --no-cache curl git kubectl
 
       - name: Build & push frontend
-        uses: docker://gcr.io/kaniko-project/executor:v1.23.0
-        env:
-          DOCKER_CONFIG: ${{ github.workspace }}/.docker
-        with:
-          args: >-
-            --context=dir://${{ github.workspace }}/frontend
-            --dockerfile=${{ github.workspace }}/frontend/Dockerfile
-            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:latest
-            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:${{ github.sha }}
-            --build-arg=NEXT_PUBLIC_API_URL=https://marble.s5ops.net
-            --cache=true
-            --cache-repo=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend-cache
+        run: |
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: kaniko-frontend-${{ gitea.sha }}
+            namespace: marblerun
+          spec:
+            ttlSecondsAfterFinished: 600
+            template:
+              spec:
+                restartPolicy: Never
+                initContainers:
+                - name: git-clone
+                  image: alpine/git:latest
+                  command:
+                    - git
+                    - clone
+                    - http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git
+                    - /workspace
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                containers:
+                - name: kaniko
+                  image: gcr.io/kaniko-project/executor:latest
+                  args:
+                  - "--context=dir:///workspace/frontend"
+                  - "--dockerfile=/workspace/frontend/Dockerfile"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-frontend:${{ gitea.sha }}"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-frontend:latest"
+                  - "--build-arg=NEXT_PUBLIC_API_URL=https://marble.s5ops.net"
+                  - "--cache=false"
+                  - "--insecure"
+                  - "--skip-tls-verify"
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                  - name: registry-creds
+                    mountPath: /kaniko/.docker
+                volumes:
+                - name: workspace
+                  emptyDir: {}
+                - name: registry-creds
+                  secret:
+                    secretName: gitea-registry-creds
+                    items:
+                    - key: .dockerconfigjson
+                      path: config.json
+          EOF
+          kubectl wait --for=condition=complete \
+            job/kaniko-frontend-${{ gitea.sha }} \
+            -n marblerun --timeout=3600s
+
+      - name: Rolling restart frontend
+        run: |
+          kubectl rollout restart deployment/marblerun-frontend -n marblerun
+          kubectl rollout status deployment/marblerun-frontend -n marblerun --timeout=300s
