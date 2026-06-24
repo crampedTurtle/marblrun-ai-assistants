@@ -12,7 +12,10 @@ jobs:
   build-backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout
+        run: |
+          git clone https://oauth2:${{ secrets.REGISTRY_TOKEN }}@gitea.s5ops.net/${{ github.repository }}.git .
+          git checkout ${{ github.sha }}
 
       - name: Write registry credentials to workspace
         run: |
@@ -38,7 +41,10 @@ jobs:
   build-frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout
+        run: |
+          git clone https://oauth2:${{ secrets.REGISTRY_TOKEN }}@gitea.s5ops.net/${{ github.repository }}.git .
+          git checkout ${{ github.sha }}
 
       - name: Write registry credentials to workspace
         run: |
