@@ -64,5 +64,6 @@ jobs:
             --dockerfile=${{ github.workspace }}/frontend/Dockerfile
             --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:latest
             --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:${{ github.sha }}
+            --build-arg=NEXT_PUBLIC_API_URL=https://marble.s5ops.net
             --cache=true
             --cache-repo=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend-cache
