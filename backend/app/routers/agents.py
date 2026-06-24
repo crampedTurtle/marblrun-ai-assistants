@@ -10,7 +10,7 @@ from ..agent_registry import get_registry
 router = APIRouter()
 
 
-@router.post("/agent/{agent_name}/chat", response_model=ChatResponse)
+@router.post("/agents/{agent_name}/chat", response_model=ChatResponse)
 async def chat_with_agent(
     agent_name: str,
     request: ChatRequest,
@@ -51,7 +51,7 @@ async def chat_with_agent(
     return ChatResponse(response=response, agent_name=agent_name, conversation_id=conversation.id)
 
 
-@router.post("/agent/{agent_name}/note", response_model=NoteResponse)
+@router.post("/agents/{agent_name}/note", response_model=NoteResponse)
 async def store_note(
     agent_name: str,
     request: NoteRequest,
@@ -81,7 +81,7 @@ async def store_note(
     return NoteResponse(id=note.id, content=note.content, agent_name=note.agent_name, created_at=note.created_at)
 
 
-@router.get("/agent/{agent_name}/search", response_model=SearchResponse)
+@router.get("/agents/{agent_name}/search", response_model=SearchResponse)
 async def search_agent_memory(
     agent_name: str,
     q: str,

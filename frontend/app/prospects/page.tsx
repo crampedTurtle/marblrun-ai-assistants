@@ -79,7 +79,10 @@ export default function ProspectsPage() {
           {loading ? (
             <div className="p-4 text-sm text-gray-400 text-center">Loading…</div>
           ) : prospects.length === 0 ? (
-            <div className="p-4 text-sm text-gray-400 text-center">No prospects found</div>
+            <div className="p-6 text-sm text-gray-400 text-center space-y-1">
+              <p className="font-medium">No prospects found</p>
+              {source && <p className="text-xs">No data from {source.toUpperCase()} yet — send a webhook to add prospects.</p>}
+            </div>
           ) : (
             prospects.map(p => (
               <button
