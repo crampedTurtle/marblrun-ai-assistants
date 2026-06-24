@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://gitea.s5ops.net/Sapphire/marblerun.git
+    repoURL: http://gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git
     targetRevision: main
     path: k8s
   destination:
