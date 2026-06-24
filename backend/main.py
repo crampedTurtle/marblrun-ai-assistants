@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.routers import agents, prospects, generate, webhooks
+from app.routers import agents, prospects, generate, webhooks, analytics
+from app.middleware.auth import ApiKeyMiddleware
 from app.database import engine, Base, get_db
 from app.config import settings
 
@@ -19,6 +20,7 @@ app = FastAPI(
     version="2.1.0",
 )
 
+app.add_middleware(ApiKeyMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")],
@@ -31,6 +33,7 @@ app.include_router(agents.router, prefix="/api")
 app.include_router(prospects.router, prefix="/api")
 app.include_router(generate.router, prefix="/api")
 app.include_router(webhooks.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")
 
 
 @app.get("/")

@@ -38,5 +38,8 @@ class Settings:
 
     SIMILARITY_K: int = int(os.getenv("SIMILARITY_K", "5"))
 
+    # API key auth — set API_KEY env var to enable. Leave empty to disable (dev only).
+    API_KEY: str = os.getenv("API_KEY", "")
+
 
 settings = Settings()

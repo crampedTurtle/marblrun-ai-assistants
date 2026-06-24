@@ -17,9 +17,66 @@ export interface ChatResponse {
   conversation_id: number
 }
 
-export interface NoteRequest {
+export interface Prospect {
+  id: number
+  external_id: string
+  source: string
+  name: string
+  company: string | null
+  title: string | null
+  email: string | null
+  linkedin_url: string | null
+  created_at: string
+}
+
+export interface Interaction {
+  id: number
+  prospect_id: string
+  channel: string
+  direction: string
   content: string
-  metadata?: Record<string, any>
+  source: string
+  sequence_name: string | null
+  sequence_step: number | null
+  reply_intent: string | null
+  reply_summary: string | null
+  created_at: string
+}
+
+export interface OutreachRequest {
+  prospect_external_id: string
+  channel: 'linkedin' | 'email'
+  objective: 'first_touch' | 'follow_up' | 'reply' | 'nurture'
+  agent?: string
+  max_chars?: number
+  tone?: string
+  reply_to?: string
+  sequence_name?: string
+  sequence_step?: number
+}
+
+export interface OutreachResult {
+  copy: string
+  subject: string | null
+  agent_used: string
+  prospect_external_id: string
+}
+
+export interface AnalyticsSummary {
+  prospects: {
+    total: number
+    by_source: Record<string, number>
+    interested: number
+  }
+  interactions: {
+    total: number
+    outbound: number
+    inbound: number
+    by_channel: Record<string, number>
+    response_rate: number
+  }
+  reply_intents: Record<string, number>
+  sequences: Record<string, { total_interactions: number; replies: number; reply_rate: number }>
 }
 
 export interface SearchResult {
@@ -27,4 +84,4 @@ export interface SearchResult {
   score: number
   source: string
   created_at: string
-} 
+}

@@ -1,7 +1,7 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 
 from ..database import get_db
 from ..models import Prospect, Interaction
@@ -12,6 +12,28 @@ from ..schemas import (
 from ..agent_registry import get_registry
 
 router = APIRouter()
+
+
+@router.get("/prospects", response_model=List[ProspectResponse])
+async def list_prospects(
+    source: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+):
+    query = db.query(Prospect)
+    if source:
+        query = query.filter(Prospect.source == source)
+    if q:
+        pattern = f"%{q}%"
+        query = query.filter(
+            Prospect.name.ilike(pattern)
+            | Prospect.company.ilike(pattern)
+            | Prospect.email.ilike(pattern)
+        )
+    prospects = query.order_by(Prospect.created_at.desc()).offset(offset).limit(limit).all()
+    return [_prospect_response(p) for p in prospects]
 
 
 @router.post("/prospects", response_model=ProspectResponse)
