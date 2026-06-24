@@ -3,13 +3,16 @@ import uuid
 import json
 import hashlib
 import asyncio
+import logging
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
 
 from openai import AsyncOpenAI
-from opensearchpy import OpenSearch
+from opensearchpy import OpenSearch, NotFoundError as OSNotFoundError
 
 from ..config import settings
+
+logger = logging.getLogger(__name__)
 
 try:
     import redis.asyncio as aioredis
@@ -40,37 +43,36 @@ class BaseAgent(ABC):
 
     # ── Index setup (sync — runs once at startup) ─────────────────────────
 
+    def _index_body(self) -> dict:
+        return {
+            "settings": {"index": {"knn": True}},
+            "mappings": {
+                "properties": {
+                    "embedding": {
+                        "type": "knn_vector",
+                        "dimension": settings.VECTOR_SIZE,
+                        "method": {
+                            "name": "hnsw",
+                            "space_type": "innerproduct",
+                            "engine": "faiss",
+                            "parameters": {"ef_construction": 256, "m": 24},
+                        },
+                    },
+                    "text": {"type": "text"},
+                    "agent": {"type": "keyword"},
+                    "prospect_id": {"type": "keyword"},
+                    "metadata": {"type": "object", "enabled": False},
+                }
+            },
+        }
+
     def _ensure_index_exists(self):
         try:
-            if self.os_client.indices.exists(index=self.index_name):
-                return
-            self.os_client.indices.create(
-                index=self.index_name,
-                body={
-                    "settings": {"index": {"knn": True}},
-                    "mappings": {
-                        "properties": {
-                            "embedding": {
-                                "type": "knn_vector",
-                                "dimension": settings.VECTOR_SIZE,
-                                "method": {
-                                    "name": "hnsw",
-                                    "space_type": "innerproduct",
-                                    "engine": "faiss",
-                                    "parameters": {"ef_construction": 256, "m": 24},
-                                },
-                            },
-                            "text": {"type": "text"},
-                            "agent": {"type": "keyword"},
-                            "prospect_id": {"type": "keyword"},
-                            "metadata": {"type": "object", "enabled": False},
-                        }
-                    },
-                },
-            )
+            if not self.os_client.indices.exists(index=self.index_name):
+                self.os_client.indices.create(index=self.index_name, body=self._index_body())
+                logger.info("Created OpenSearch index %s", self.index_name)
         except Exception as e:
-            # Non-fatal — index may already exist or OpenSearch may be unreachable at init
-            pass
+            logger.warning("Could not ensure index %s at init: %s", self.index_name, e)
 
     def _load_system_prompt(self) -> str:
         for path in [
@@ -125,12 +127,22 @@ class BaseAgent(ABC):
 
         return embedding
 
+    def _lazy_ensure_index(self):
+        """Create the index now if it was missing at startup."""
+        try:
+            if not self.os_client.indices.exists(index=self.index_name):
+                self.os_client.indices.create(index=self.index_name, body=self._index_body())
+                logger.info("Lazily created OpenSearch index %s", self.index_name)
+        except Exception as e:
+            logger.warning("lazy_ensure_index %s: %s", self.index_name, e)
+
     async def store_memory(
         self,
         text: str,
         metadata: Optional[Dict[str, Any]] = None,
         prospect_id: Optional[str] = None,
     ) -> str:
+        await asyncio.to_thread(self._lazy_ensure_index)
         embedding = await self.generate_embedding(text)
         doc_id = str(uuid.uuid4())
         await asyncio.to_thread(
@@ -154,16 +166,22 @@ class BaseAgent(ABC):
         limit: int = 5,
         prospect_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
+        await asyncio.to_thread(self._lazy_ensure_index)
         query_embedding = await self.generate_embedding(query)
         knn_clause: Dict[str, Any] = {"vector": query_embedding, "k": limit}
         if prospect_id:
             knn_clause["filter"] = {"term": {"prospect_id": prospect_id}}
 
-        response = await asyncio.to_thread(
-            self.os_client.search,
-            index=self.index_name,
-            body={"size": limit, "query": {"knn": {"embedding": knn_clause}}},
-        )
+        try:
+            response = await asyncio.to_thread(
+                self.os_client.search,
+                index=self.index_name,
+                body={"size": limit, "query": {"knn": {"embedding": knn_clause}}},
+            )
+        except OSNotFoundError:
+            logger.warning("Index %s still missing during search — returning empty", self.index_name)
+            return []
+
         return [
             {
                 "text": hit["_source"]["text"],
