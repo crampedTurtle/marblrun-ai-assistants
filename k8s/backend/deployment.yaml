@@ -33,13 +33,17 @@ spec:
               path: /health
               port: 8000
             initialDelaySeconds: 10
-            periodSeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
               port: 8000
-            initialDelaySeconds: 30
-            periodSeconds: 30
+            initialDelaySeconds: 45
+            periodSeconds: 45
+            timeoutSeconds: 15
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m

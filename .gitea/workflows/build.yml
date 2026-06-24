@@ -27,6 +27,7 @@ jobs:
             namespace: marblerun
           spec:
             ttlSecondsAfterFinished: 600
+            backoffLimit: 0
             template:
               spec:
                 restartPolicy: Never
@@ -67,9 +68,13 @@ jobs:
                     - key: .dockerconfigjson
                       path: config.json
           EOF
-          kubectl wait --for=condition=complete \
-            job/kaniko-backend-${{ gitea.sha }} \
-            -n marblerun --timeout=3600s
+          JOB=kaniko-backend-${{ gitea.sha }}
+          until kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
+            sleep 10
+          done
+          STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+          echo "Job finished with: $STATUS"
+          [ "$STATUS" = "Complete" ] || exit 1
 
       - name: Rolling restart backend
         run: |
@@ -98,6 +103,7 @@ jobs:
             namespace: marblerun
           spec:
             ttlSecondsAfterFinished: 600
+            backoffLimit: 0
             template:
               spec:
                 restartPolicy: Never
@@ -139,9 +145,13 @@ jobs:
                     - key: .dockerconfigjson
                       path: config.json
           EOF
-          kubectl wait --for=condition=complete \
-            job/kaniko-frontend-${{ gitea.sha }} \
-            -n marblerun --timeout=3600s
+          JOB=kaniko-frontend-${{ gitea.sha }}
+          until kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
+            sleep 10
+          done
+          STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+          echo "Job finished with: $STATUS"
+          [ "$STATUS" = "Complete" ] || { kubectl logs -n marblerun -l job-name=$JOB --tail=100; exit 1; }
 
       - name: Rolling restart frontend
         run: |
