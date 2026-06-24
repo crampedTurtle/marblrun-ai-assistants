@@ -78,6 +78,7 @@ jobs:
 
   build-frontend:
     runs-on: ubuntu-latest
+    needs: [build-backend]
     steps:
       - name: Checkout
         run: |
