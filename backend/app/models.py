@@ -23,16 +23,14 @@ class Note(Base):
     content = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     embedding_id = Column(String, nullable=True)
-    extra = Column(Text, nullable=True)  # JSON
+    extra = Column(Text, nullable=True)
 
 
 class Prospect(Base):
-    """A contact managed by SSE (LinkedIn) or Signal (email), or added manually."""
-
     __tablename__ = "prospects"
 
     id = Column(Integer, primary_key=True, index=True)
-    external_id = Column(String, unique=True, index=True)  # ID from SSE / Signal
+    external_id = Column(String, unique=True, index=True)
     source = Column(String, index=True)  # "sse" | "signal" | "manual"
     name = Column(String)
     company = Column(String, nullable=True)
@@ -41,19 +39,21 @@ class Prospect(Base):
     linkedin_url = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
-    extra = Column(Text, nullable=True)  # JSON for any additional fields
+    extra = Column(Text, nullable=True)
 
 
 class Interaction(Base):
-    """A message sent to or received from a prospect across any channel."""
-
     __tablename__ = "interactions"
 
     id = Column(Integer, primary_key=True, index=True)
-    prospect_id = Column(String, index=True)  # matches Prospect.external_id
-    channel = Column(String)  # "linkedin" | "email"
-    direction = Column(String)  # "outbound" | "inbound"
+    prospect_id = Column(String, index=True)
+    channel = Column(String)       # "linkedin" | "email"
+    direction = Column(String)     # "outbound" | "inbound"
     content = Column(Text)
-    source = Column(String)  # "sse" | "signal" | "manual"
+    source = Column(String)        # "sse" | "signal" | "manual"
+    sequence_name = Column(String, nullable=True)
+    sequence_step = Column(Integer, nullable=True)
+    reply_intent = Column(String, nullable=True)   # populated on inbound: interested|objection|…
+    reply_summary = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     embedding_id = Column(String, nullable=True)

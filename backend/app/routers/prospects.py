@@ -6,22 +6,17 @@ from typing import List
 from ..database import get_db
 from ..models import Prospect, Interaction
 from ..schemas import (
-    ProspectRequest,
-    ProspectResponse,
-    InteractionRequest,
-    InteractionResponse,
+    ProspectRequest, ProspectResponse,
+    InteractionRequest, InteractionResponse,
 )
-from ..agent_registry import registry
+from ..agent_registry import get_registry
 
 router = APIRouter()
 
 
 @router.post("/prospects", response_model=ProspectResponse)
 async def upsert_prospect(request: ProspectRequest, db: Session = Depends(get_db)):
-    """Create or update a prospect. external_id is the stable key from SSE/Signal."""
-    prospect = (
-        db.query(Prospect).filter(Prospect.external_id == request.external_id).first()
-    )
+    prospect = db.query(Prospect).filter(Prospect.external_id == request.external_id).first()
     if prospect:
         prospect.name = request.name
         prospect.company = request.company
@@ -42,54 +37,26 @@ async def upsert_prospect(request: ProspectRequest, db: Session = Depends(get_db
             extra=json.dumps(request.extra) if request.extra else None,
         )
         db.add(prospect)
-
     db.commit()
     db.refresh(prospect)
-    return ProspectResponse(
-        id=prospect.id,
-        external_id=prospect.external_id,
-        source=prospect.source,
-        name=prospect.name,
-        company=prospect.company,
-        title=prospect.title,
-        email=prospect.email,
-        linkedin_url=prospect.linkedin_url,
-        created_at=prospect.created_at,
-    )
+    return _prospect_response(prospect)
 
 
 @router.get("/prospects/{external_id}", response_model=ProspectResponse)
 async def get_prospect(external_id: str, db: Session = Depends(get_db)):
-    prospect = (
-        db.query(Prospect).filter(Prospect.external_id == external_id).first()
-    )
+    prospect = db.query(Prospect).filter(Prospect.external_id == external_id).first()
     if not prospect:
         raise HTTPException(status_code=404, detail="Prospect not found")
-    return ProspectResponse(
-        id=prospect.id,
-        external_id=prospect.external_id,
-        source=prospect.source,
-        name=prospect.name,
-        company=prospect.company,
-        title=prospect.title,
-        email=prospect.email,
-        linkedin_url=prospect.linkedin_url,
-        created_at=prospect.created_at,
-    )
+    return _prospect_response(prospect)
 
 
-@router.post(
-    "/prospects/{external_id}/interaction", response_model=InteractionResponse
-)
+@router.post("/prospects/{external_id}/interaction", response_model=InteractionResponse)
 async def record_interaction(
     external_id: str,
     request: InteractionRequest,
     db: Session = Depends(get_db),
 ):
-    """Record a sent or received message and embed it against this prospect."""
-    prospect = (
-        db.query(Prospect).filter(Prospect.external_id == external_id).first()
-    )
+    prospect = db.query(Prospect).filter(Prospect.external_id == external_id).first()
     if not prospect:
         raise HTTPException(status_code=404, detail="Prospect not found")
 
@@ -99,18 +66,19 @@ async def record_interaction(
         direction=request.direction,
         content=request.content,
         source=request.source,
+        sequence_name=request.sequence_name,
+        sequence_step=request.sequence_step,
     )
     db.add(interaction)
     db.commit()
     db.refresh(interaction)
 
-    # Embed against Stan (the SDR agent) so outreach generation can recall it
-    agent = registry["stan"]
+    agent = get_registry()["stan"]
     text = (
         f"[{request.direction.upper()} {request.channel}] "
         f"{prospect.name} ({prospect.company}): {request.content}"
     )
-    embedding_id = agent.store_memory(
+    embedding_id = await agent.store_memory(
         text,
         metadata={"interaction_id": interaction.id, "channel": request.channel},
         prospect_id=external_id,
@@ -118,20 +86,10 @@ async def record_interaction(
     interaction.embedding_id = embedding_id
     db.commit()
 
-    return InteractionResponse(
-        id=interaction.id,
-        prospect_id=interaction.prospect_id,
-        channel=interaction.channel,
-        direction=interaction.direction,
-        content=interaction.content,
-        source=interaction.source,
-        created_at=interaction.created_at,
-    )
+    return _interaction_response(interaction)
 
 
-@router.get(
-    "/prospects/{external_id}/interactions", response_model=List[InteractionResponse]
-)
+@router.get("/prospects/{external_id}/interactions", response_model=List[InteractionResponse])
 async def list_interactions(
     external_id: str,
     limit: int = 20,
@@ -144,15 +102,24 @@ async def list_interactions(
         .limit(limit)
         .all()
     )
-    return [
-        InteractionResponse(
-            id=i.id,
-            prospect_id=i.prospect_id,
-            channel=i.channel,
-            direction=i.direction,
-            content=i.content,
-            source=i.source,
-            created_at=i.created_at,
-        )
-        for i in interactions
-    ]
+    return [_interaction_response(i) for i in interactions]
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+
+def _prospect_response(p: Prospect) -> ProspectResponse:
+    return ProspectResponse(
+        id=p.id, external_id=p.external_id, source=p.source,
+        name=p.name, company=p.company, title=p.title,
+        email=p.email, linkedin_url=p.linkedin_url, created_at=p.created_at,
+    )
+
+
+def _interaction_response(i: Interaction) -> InteractionResponse:
+    return InteractionResponse(
+        id=i.id, prospect_id=i.prospect_id, channel=i.channel,
+        direction=i.direction, content=i.content, source=i.source,
+        sequence_name=i.sequence_name, sequence_step=i.sequence_step,
+        reply_intent=i.reply_intent, reply_summary=i.reply_summary,
+        created_at=i.created_at,
+    )

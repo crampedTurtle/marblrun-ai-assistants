@@ -10,11 +10,11 @@ class Settings:
         "postgresql://postgres:password@192.168.4.39:5432/ai_assistants"
     )
 
-    # Ollama (local LLM — OpenAI-compatible API)
+    # Ollama (OpenAI-compatible)
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://vm-ai2.home.lan:11434")
     AGENT_MODEL: str = os.getenv("AGENT_MODEL", "qwen2.5")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "mxbai-embed-large")
-    VECTOR_SIZE: int = int(os.getenv("VECTOR_SIZE", "1024"))  # mxbai-embed-large dims
+    VECTOR_SIZE: int = int(os.getenv("VECTOR_SIZE", "1024"))
 
     # OpenSearch
     OPENSEARCH_HOST: str = os.getenv("OPENSEARCH_HOST", "vm-ai.home.lan")
@@ -23,7 +23,14 @@ class Settings:
     OPENSEARCH_PASSWORD: str = os.getenv("OPENSEARCH_PASSWORD", "admin")
     OPENSEARCH_USE_SSL: bool = os.getenv("OPENSEARCH_USE_SSL", "false").lower() == "true"
 
-    # CORS — comma-separated list of allowed origins
+    # Valkey/Redis — optional. Leave empty to disable embedding cache.
+    VALKEY_URL: str = os.getenv("VALKEY_URL", "")
+    EMBEDDING_CACHE_TTL: int = int(os.getenv("EMBEDDING_CACHE_TTL", "86400"))  # 24h
+
+    # Batch generation concurrency limit
+    BATCH_CONCURRENCY: int = int(os.getenv("BATCH_CONCURRENCY", "3"))
+
+    # CORS
     CORS_ORIGINS: str = os.getenv(
         "CORS_ORIGINS",
         "http://localhost:3000,http://frontend:3000"
