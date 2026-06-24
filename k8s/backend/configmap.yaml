@@ -5,7 +5,7 @@ metadata:
   namespace: marblerun
 data:
   OLLAMA_BASE_URL: "http://vm-ai2.home.lan:11434"
-  AGENT_MODEL: "qwen2.5"
+  AGENT_MODEL: "qwen2.5:7b-instruct"
   EMBEDDING_MODEL: "mxbai-embed-large"
   VECTOR_SIZE: "1024"
   OPENSEARCH_HOST: "vm-ai.home.lan"
