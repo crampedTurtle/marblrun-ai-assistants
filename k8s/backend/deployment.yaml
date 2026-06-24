@@ -16,10 +16,10 @@ spec:
         app: marblerun-backend
     spec:
       imagePullSecrets:
-        - name: gitea-registry
+        - name: gitea-registry-creds
       containers:
         - name: backend
-          image: gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-backend:latest
+          image: gitea.s5ops.net/sapphire/marblerun-backend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8000
