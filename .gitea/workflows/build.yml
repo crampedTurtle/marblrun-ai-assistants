@@ -1,0 +1,62 @@
+name: Build & Push
+
+on:
+  push:
+    branches: [main]
+
+env:
+  REGISTRY: gitea.s5ops.net
+  IMAGE_OWNER: sapphire
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Write registry credentials to workspace
+        run: |
+          mkdir -p ${{ github.workspace }}/.docker
+          printf '{"auths":{"%s":{"auth":"%s"}}}' \
+            "${{ env.REGISTRY }}" \
+            "$(printf '%s:%s' '${{ secrets.REGISTRY_USER }}' '${{ secrets.REGISTRY_TOKEN }}' | base64 | tr -d '\n')" \
+            > ${{ github.workspace }}/.docker/config.json
+
+      - name: Build & push backend
+        uses: docker://gcr.io/kaniko-project/executor:v1.23.0
+        env:
+          DOCKER_CONFIG: ${{ github.workspace }}/.docker
+        with:
+          args: >-
+            --context=dir://${{ github.workspace }}/backend
+            --dockerfile=${{ github.workspace }}/backend/Dockerfile
+            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend:latest
+            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend:${{ github.sha }}
+            --cache=true
+            --cache-repo=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-backend-cache
+
+  build-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Write registry credentials to workspace
+        run: |
+          mkdir -p ${{ github.workspace }}/.docker
+          printf '{"auths":{"%s":{"auth":"%s"}}}' \
+            "${{ env.REGISTRY }}" \
+            "$(printf '%s:%s' '${{ secrets.REGISTRY_USER }}' '${{ secrets.REGISTRY_TOKEN }}' | base64 | tr -d '\n')" \
+            > ${{ github.workspace }}/.docker/config.json
+
+      - name: Build & push frontend
+        uses: docker://gcr.io/kaniko-project/executor:v1.23.0
+        env:
+          DOCKER_CONFIG: ${{ github.workspace }}/.docker
+        with:
+          args: >-
+            --context=dir://${{ github.workspace }}/frontend
+            --dockerfile=${{ github.workspace }}/frontend/Dockerfile
+            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:latest
+            --destination=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend:${{ github.sha }}
+            --cache=true
+            --cache-repo=${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/marblerun-frontend-cache

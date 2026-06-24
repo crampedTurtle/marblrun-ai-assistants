@@ -1,33 +1,36 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import agents
-from app.database import engine, Base
 
-# Create database tables
+from app.routers import agents, prospects, generate
+from app.database import engine, Base
+from app.config import settings
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
-    title="AI Assistant Platform",
-    description="A platform for AI-powered assistants with memory and task execution",
-    version="1.0.0"
+    title="Marblrun AI Assistant Platform",
+    description="AI agents with persistent memory. Integration surface for SSE (LinkedIn) and Signal (email).",
+    version="2.0.0",
 )
 
-# Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://frontend:3000"],
+    allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Include routers
 app.include_router(agents.router, prefix="/api")
+app.include_router(prospects.router, prefix="/api")
+app.include_router(generate.router, prefix="/api")
+
 
 @app.get("/")
 async def root():
-    return {"message": "AI Assistant Platform API"}
+    return {"message": "Marblrun AI Platform", "version": "2.0.0", "docs": "/docs"}
+
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy"} 
+    return {"status": "healthy"}

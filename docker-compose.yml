@@ -6,22 +6,17 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - DATABASE_URL=postgresql://postgres:password@postgres.home.lan:5432/ai_assistants
-      - QDRANT_URL=http://qdrant:6333
-    depends_on:
-      - qdrant
-    volumes:
-      - ./backend:/app
-    restart: unless-stopped
-
-  qdrant:
-    image: qdrant/qdrant:latest
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant_data:/qdrant/storage
+      - DATABASE_URL=postgresql://postgres:password@192.168.4.39:5432/ai_assistants
+      - OLLAMA_BASE_URL=http://vm-ai2.home.lan:11434
+      - AGENT_MODEL=qwen2.5
+      - EMBEDDING_MODEL=mxbai-embed-large
+      - VECTOR_SIZE=1024
+      - OPENSEARCH_HOST=vm-ai.home.lan
+      - OPENSEARCH_PORT=9200
+      - OPENSEARCH_USERNAME=${OPENSEARCH_USERNAME:-admin}
+      - OPENSEARCH_PASSWORD=${OPENSEARCH_PASSWORD}
+      - OPENSEARCH_USE_SSL=false
+      - CORS_ORIGINS=http://localhost:3000,http://frontend:3000
     restart: unless-stopped
 
   frontend:
@@ -29,13 +24,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://marblerun_backend:8000
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
     depends_on:
       - backend
     volumes:
       - ./frontend:/app
       - /app/node_modules
     restart: unless-stopped
-
-volumes:
-  qdrant_data: 

@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: marblerun-frontend
+  namespace: marblerun
+  labels:
+    app: marblerun-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: marblerun-frontend
+  template:
+    metadata:
+      labels:
+        app: marblerun-frontend
+    spec:
+      imagePullSecrets:
+        - name: gitea-registry
+      containers:
+        - name: frontend
+          image: gitea.s5ops.net/sapphire/marblerun-frontend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NEXT_PUBLIC_API_URL
+              value: "http://marblerun.s5ops.net"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
