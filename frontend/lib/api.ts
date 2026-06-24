@@ -40,6 +40,9 @@ export const prospectApi = {
     req<import('@/types').Interaction[]>(
       `/api/prospects/${externalId}/interactions?limit=${limit}`
     ),
+
+  nextAction: (externalId: string) =>
+    req<import('@/types').NextAction>(`/api/prospects/${externalId}/next-action`),
 }
 
 export const outreachApi = {

@@ -41,5 +41,13 @@ class Settings:
     # API key auth — set API_KEY env var to enable. Leave empty to disable (dev only).
     API_KEY: str = os.getenv("API_KEY", "")
 
+    # Outbound webhook — fired when a prospect replies with intent "interested"
+    OUTBOUND_WEBHOOK_URL: str = os.getenv("OUTBOUND_WEBHOOK_URL", "")
+    OUTBOUND_WEBHOOK_SECRET: str = os.getenv("OUTBOUND_WEBHOOK_SECRET", "")
+
+    # Multi-agent crew mode
+    CREW_MODE: bool = os.getenv("CREW_MODE", "true").lower() == "true"
+    CREW_QUALITY_THRESHOLD: int = int(os.getenv("CREW_QUALITY_THRESHOLD", "6"))
+
 
 settings = Settings()

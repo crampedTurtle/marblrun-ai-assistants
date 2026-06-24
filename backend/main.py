@@ -11,6 +11,17 @@ from app.config import settings
 
 Base.metadata.create_all(bind=engine)
 
+# Add new columns to existing tables that create_all won't backfill.
+# Using IF NOT EXISTS so this is safe to run on every startup.
+with engine.connect() as conn:
+    conn.execute(text(
+        "ALTER TABLE prospects ADD COLUMN IF NOT EXISTS score INTEGER NOT NULL DEFAULT 50"
+    ))
+    conn.execute(text(
+        "ALTER TABLE prospects ADD COLUMN IF NOT EXISTS score_updated_at TIMESTAMPTZ"
+    ))
+    conn.commit()
+
 app = FastAPI(
     title="Marblrun AI Platform",
     description=(

@@ -72,6 +72,44 @@ async def get_prospect(external_id: str, db: Session = Depends(get_db)):
     return _prospect_response(prospect)
 
 
+@router.get("/prospects/{external_id}/next-action")
+async def next_action(external_id: str, db: Session = Depends(get_db)):
+    prospect = db.query(Prospect).filter(Prospect.external_id == external_id).first()
+    if not prospect:
+        raise HTTPException(404, "Prospect not found")
+
+    interactions = (
+        db.query(Interaction)
+        .filter(Interaction.prospect_id == external_id)
+        .order_by(Interaction.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    outbound_count = sum(1 for ix in interactions if ix.direction == "outbound")
+    last_inbound = next((ix for ix in interactions if ix.direction == "inbound"), None)
+
+    score = prospect.score or 50
+
+    if last_inbound:
+        intent = last_inbound.reply_intent
+        action_map = {
+            "interested":    ("book_call",        "🔥 Prospect is interested — book a call now."),
+            "question":      ("reply",            "💬 Answer their question, then re-engage."),
+            "objection":     ("objection_handle", "🤔 Send an objection-handling reply."),
+            "unsubscribe":   ("stop",             "🚫 Remove from all sequences immediately."),
+            "out_of_office": ("wait",             "⏳ Re-queue in 5 business days."),
+        }
+        action, message = action_map.get(intent, ("follow_up", "📬 Reply to their message."))
+        return {"action": action, "message": message, "score": score, "last_intent": intent}
+
+    if outbound_count == 0:
+        return {"action": "first_touch", "message": "👋 No outreach yet — send a first-touch message.", "score": score}
+    elif outbound_count < 4:
+        return {"action": "follow_up", "message": f"📬 Sent {outbound_count} message(s), no reply — follow up.", "score": score}
+    else:
+        return {"action": "cool_off", "message": f"❄️  {outbound_count} touches, no reply — consider pausing.", "score": score}
+
+
 @router.post("/prospects/{external_id}/interaction", response_model=InteractionResponse)
 async def record_interaction(
     external_id: str,
@@ -134,6 +172,7 @@ def _prospect_response(p: Prospect) -> ProspectResponse:
         id=p.id, external_id=p.external_id, source=p.source,
         name=p.name, company=p.company, title=p.title,
         email=p.email, linkedin_url=p.linkedin_url, created_at=p.created_at,
+        score=p.score if p.score is not None else 50,
     )
 
 

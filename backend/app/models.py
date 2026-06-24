@@ -2,6 +2,10 @@ from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
 from sqlalchemy.sql import func
 from .database import Base
 
+# NOTE: `score` and `score_updated_at` are new columns on an existing table.
+# SQLAlchemy's create_all will NOT add them to an existing DB — main.py runs
+# ALTER TABLE … ADD COLUMN IF NOT EXISTS at startup to handle that.
+
 
 class Conversation(Base):
     __tablename__ = "conversations"
@@ -40,6 +44,8 @@ class Prospect(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     extra = Column(Text, nullable=True)
+    score = Column(Integer, default=50, nullable=False, server_default="50")
+    score_updated_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class Interaction(Base):
@@ -57,3 +63,15 @@ class Interaction(Base):
     reply_summary = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     embedding_id = Column(String, nullable=True)
+
+
+class SuccessfulCopy(Base):
+    __tablename__ = "successful_copies"
+
+    id = Column(Integer, primary_key=True)
+    channel = Column(String)            # linkedin | email
+    objective = Column(String)          # first_touch | follow_up | reply | nurture
+    prospect_context = Column(Text)     # "Name · Company · Title" descriptive key
+    content = Column(Text)
+    subject = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -3,12 +3,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Prospect, Interaction
+from ..models import Prospect, Interaction, SuccessfulCopy
 from ..schemas import (
     WebhookInteractionRequest, WebhookResponse,
     ClassifyRequest, ClassifyResponse, ClassificationResult,
 )
 from ..agent_registry import get_registry
+from ..services.scoring import update_prospect_score
+from ..services.outbound import fire_interested_webhook
 
 router = APIRouter()
 
@@ -95,6 +97,50 @@ async def receive_interaction(
     )
     interaction.embedding_id = embedding_id
     db.commit()
+
+    # Post-classification: update score + fire webhook + store successful copy
+    if classification is not None:
+        # 1. Update prospect score
+        updated_score = update_prospect_score(request.prospect_external_id, db)
+        db.refresh(prospect)
+
+        # 2. If interested: fire outbound webhook + store successful outbound copy
+        if classification.intent == "interested":
+            await fire_interested_webhook(prospect, interaction, classification)
+
+            # Find the most recent outbound interaction for this prospect
+            last_outbound = (
+                db.query(Interaction)
+                .filter(
+                    Interaction.prospect_id == request.prospect_external_id,
+                    Interaction.direction == "outbound",
+                )
+                .order_by(Interaction.created_at.desc())
+                .first()
+            )
+            if last_outbound:
+                prospect_context_key = f"{prospect.name} · {prospect.company or ''} · {prospect.title or ''}"
+                # Attempt to extract subject for email interactions
+                subject = None
+                if last_outbound.channel == "email" and last_outbound.content.startswith("Subject:"):
+                    parts = last_outbound.content.split("---", 1)
+                    if len(parts) == 2:
+                        subject = parts[0].replace("Subject:", "").strip()
+                        body_content = parts[1].strip()
+                    else:
+                        body_content = last_outbound.content
+                else:
+                    body_content = last_outbound.content
+
+                successful_copy = SuccessfulCopy(
+                    channel=last_outbound.channel,
+                    objective=last_outbound.sequence_name or "follow_up",
+                    prospect_context=prospect_context_key,
+                    content=body_content,
+                    subject=subject,
+                )
+                db.add(successful_copy)
+                db.commit()
 
     return WebhookResponse(
         interaction_id=interaction.id,

@@ -27,6 +27,14 @@ export interface Prospect {
   email: string | null
   linkedin_url: string | null
   created_at: string
+  score: number
+}
+
+export interface NextAction {
+  action: string
+  message: string
+  score: number
+  last_intent?: string | null
 }
 
 export interface Interaction {
@@ -60,6 +68,7 @@ export interface OutreachResult {
   subject: string | null
   agent_used: string
   prospect_external_id: string
+  quality_score: number | null
 }
 
 export interface AnalyticsSummary {

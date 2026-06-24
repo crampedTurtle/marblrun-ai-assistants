@@ -71,6 +71,7 @@ class ProspectResponse(BaseModel):
     email: Optional[str]
     linkedin_url: Optional[str]
     created_at: datetime
+    score: int = 50
 
 
 class InteractionRequest(BaseModel):
@@ -115,6 +116,7 @@ class OutreachResponse(BaseModel):
     subject: Optional[str] = None
     agent_used: str
     prospect_external_id: str
+    quality_score: Optional[int] = None
 
 
 class BatchOutreachRequest(BaseModel):

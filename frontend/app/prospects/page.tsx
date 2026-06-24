@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { prospectApi } from '@/lib/api'
-import type { Prospect, Interaction } from '@/types'
+import type { Prospect, Interaction, NextAction } from '@/types'
 
 const SOURCE_COLORS: Record<string, string> = {
   sse: 'bg-blue-100 text-blue-700',
@@ -19,14 +19,39 @@ const INTENT_COLORS: Record<string, string> = {
   other: 'bg-gray-100 text-gray-500',
 }
 
+function scoreBadgeClasses(score: number): string {
+  if (score <= 30) return 'bg-red-100 text-red-700'
+  if (score <= 60) return 'bg-amber-100 text-amber-700'
+  return 'bg-green-100 text-green-700'
+}
+
+function scoreDotColor(score: number): string {
+  if (score <= 30) return 'bg-red-500'
+  if (score <= 60) return 'bg-amber-400'
+  return 'bg-green-500'
+}
+
+const ACTION_STYLES: Record<string, string> = {
+  book_call:        'border-green-300 bg-green-50',
+  reply:            'border-blue-300 bg-blue-50',
+  objection_handle: 'border-yellow-300 bg-yellow-50',
+  stop:             'border-red-300 bg-red-50',
+  wait:             'border-gray-300 bg-gray-50',
+  follow_up:        'border-indigo-300 bg-indigo-50',
+  first_touch:      'border-indigo-300 bg-indigo-50',
+  cool_off:         'border-gray-300 bg-gray-50',
+}
+
 export default function ProspectsPage() {
   const [prospects, setProspects] = useState<Prospect[]>([])
   const [selected, setSelected] = useState<Prospect | null>(null)
   const [interactions, setInteractions] = useState<Interaction[]>([])
+  const [nextAction, setNextAction] = useState<NextAction | null>(null)
   const [search, setSearch] = useState('')
   const [source, setSource] = useState('')
   const [loading, setLoading] = useState(true)
   const [interactionsLoading, setInteractionsLoading] = useState(false)
+  const [nextActionLoading, setNextActionLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -42,12 +67,19 @@ export default function ProspectsPage() {
 
   const selectProspect = async (p: Prospect) => {
     setSelected(p)
+    setNextAction(null)
     setInteractionsLoading(true)
+    setNextActionLoading(true)
     try {
-      const data = await prospectApi.interactions(p.external_id)
-      setInteractions(data)
+      const [interactionsData, nextActionData] = await Promise.all([
+        prospectApi.interactions(p.external_id),
+        prospectApi.nextAction(p.external_id).catch(() => null),
+      ])
+      setInteractions(interactionsData)
+      setNextAction(nextActionData)
     } finally {
       setInteractionsLoading(false)
+      setNextActionLoading(false)
     }
   }
 
@@ -93,12 +125,24 @@ export default function ProspectsPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-medium text-sm text-gray-900 truncate">{p.name}</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded font-medium ml-2 flex-shrink-0 ${SOURCE_COLORS[p.source] ?? 'bg-gray-100 text-gray-500'}`}>
-                    {p.source}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {/* Score dot */}
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${scoreDotColor(p.score ?? 50)}`}
+                      title={`Score: ${p.score ?? 50}`}
+                    />
+                    <span className="font-medium text-sm text-gray-900 truncate">{p.name}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                    <span className={`text-xs px-1.5 py-0.5 rounded font-semibold ${scoreBadgeClasses(p.score ?? 50)}`}>
+                      {p.score ?? 50}
+                    </span>
+                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${SOURCE_COLORS[p.source] ?? 'bg-gray-100 text-gray-500'}`}>
+                      {p.source}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-xs text-gray-500 truncate mt-0.5">
+                <div className="text-xs text-gray-500 truncate mt-0.5 pl-3.5">
                   {[p.title, p.company].filter(Boolean).join(' · ')}
                 </div>
               </button>
@@ -116,15 +160,20 @@ export default function ProspectsPage() {
         <div className="flex-1 overflow-y-auto p-6">
           <div className="max-w-2xl">
             {/* Profile */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
               <div className="flex items-start justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">{selected.name}</h2>
                   <p className="text-gray-500 mt-0.5">{[selected.title, selected.company].filter(Boolean).join(' · ')}</p>
                 </div>
-                <span className={`text-xs px-2 py-1 rounded-full font-medium ${SOURCE_COLORS[selected.source] ?? 'bg-gray-100 text-gray-500'}`}>
-                  {selected.source}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className={`text-sm px-2.5 py-1 rounded-full font-semibold ${scoreBadgeClasses(selected.score ?? 50)}`}>
+                    Score {selected.score ?? 50}
+                  </span>
+                  <span className={`text-xs px-2 py-1 rounded-full font-medium ${SOURCE_COLORS[selected.source] ?? 'bg-gray-100 text-gray-500'}`}>
+                    {selected.source}
+                  </span>
+                </div>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 {selected.email && (
@@ -144,6 +193,28 @@ export default function ProspectsPage() {
                   <p className="text-gray-700">{new Date(selected.created_at).toLocaleDateString()}</p>
                 </div>
               </div>
+            </div>
+
+            {/* Next Action card */}
+            <div className="mb-6">
+              {nextActionLoading ? (
+                <div className="rounded-xl border border-gray-200 p-4 text-sm text-gray-400 bg-white">Loading next action…</div>
+              ) : nextAction ? (
+                <div className={`rounded-xl border p-4 ${ACTION_STYLES[nextAction.action] ?? 'border-gray-200 bg-gray-50'}`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Next Action</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${scoreBadgeClasses(nextAction.score)}`}>
+                      Score {nextAction.score}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-gray-800">{nextAction.message}</p>
+                  {nextAction.last_intent && (
+                    <span className={`mt-2 inline-block text-xs px-2 py-0.5 rounded-full font-medium ${INTENT_COLORS[nextAction.last_intent] ?? 'bg-gray-100 text-gray-500'}`}>
+                      Last intent: {nextAction.last_intent}
+                    </span>
+                  )}
+                </div>
+              ) : null}
             </div>
 
             {/* Interaction timeline */}
