@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: marblerun-backend-config
+  namespace: marblerun
+data:
+  OLLAMA_BASE_URL: "http://vm-ai2.home.lan:11434"
+  AGENT_MODEL: "qwen2.5:7b-instruct"
+  EMBEDDING_MODEL: "mxbai-embed-large"
+  VECTOR_SIZE: "1024"
+  OPENSEARCH_HOST: "vm-ai.home.lan"
+  OPENSEARCH_PORT: "9200"
+  OPENSEARCH_USE_SSL: "false"
+  CORS_ORIGINS: "http://localhost:3000,http://marblerun.s5ops.net"

@@ -1,0 +1,159 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        run: |
+          git clone http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git .
+
+      - name: Install tools
+        run: |
+          apk add --no-cache curl git kubectl
+
+      - name: Build & push backend
+        run: |
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: kaniko-backend-${{ gitea.sha }}
+            namespace: marblerun
+          spec:
+            ttlSecondsAfterFinished: 600
+            backoffLimit: 0
+            template:
+              spec:
+                restartPolicy: Never
+                initContainers:
+                - name: git-clone
+                  image: alpine/git:latest
+                  command:
+                    - git
+                    - clone
+                    - http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git
+                    - /workspace
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                containers:
+                - name: kaniko
+                  image: gcr.io/kaniko-project/executor:latest
+                  args:
+                  - "--context=dir:///workspace/backend"
+                  - "--dockerfile=/workspace/backend/Dockerfile"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-backend:${{ gitea.sha }}"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-backend:latest"
+                  - "--cache=false"
+                  - "--insecure"
+                  - "--skip-tls-verify"
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                  - name: registry-creds
+                    mountPath: /kaniko/.docker
+                volumes:
+                - name: workspace
+                  emptyDir: {}
+                - name: registry-creds
+                  secret:
+                    secretName: gitea-registry-creds
+                    items:
+                    - key: .dockerconfigjson
+                      path: config.json
+          EOF
+          JOB=kaniko-backend-${{ gitea.sha }}
+          until kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
+            sleep 10
+          done
+          STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+          echo "Job finished with: $STATUS"
+          echo "$STATUS" | grep -q "Complete" || exit 1
+
+      - name: Rolling restart backend
+        run: |
+          kubectl rollout restart deployment/marblerun-backend -n marblerun
+          kubectl rollout status deployment/marblerun-backend -n marblerun --timeout=300s
+
+  build-frontend:
+    runs-on: ubuntu-latest
+    needs: [build-backend]
+    steps:
+      - name: Checkout
+        run: |
+          git clone http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git .
+
+      - name: Install tools
+        run: |
+          apk add --no-cache curl git kubectl
+
+      - name: Build & push frontend
+        run: |
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: kaniko-frontend-${{ gitea.sha }}
+            namespace: marblerun
+          spec:
+            ttlSecondsAfterFinished: 600
+            backoffLimit: 0
+            template:
+              spec:
+                restartPolicy: Never
+                initContainers:
+                - name: git-clone
+                  image: alpine/git:latest
+                  command:
+                    - git
+                    - clone
+                    - http://${{ secrets.REGISTRY_USER }}:${{ secrets.REGISTRY_TOKEN }}@gitea-http.dev.svc.cluster.local:3000/Sapphire/marblerun.git
+                    - /workspace
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                containers:
+                - name: kaniko
+                  image: gcr.io/kaniko-project/executor:latest
+                  args:
+                  - "--context=dir:///workspace/frontend"
+                  - "--dockerfile=/workspace/frontend/Dockerfile"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-frontend:${{ gitea.sha }}"
+                  - "--destination=gitea-http.dev.svc.cluster.local:3000/sapphire/marblerun-frontend:latest"
+                  - "--build-arg=NEXT_PUBLIC_API_URL=https://marble.s5ops.net"
+                  - "--cache=false"
+                  - "--insecure"
+                  - "--skip-tls-verify"
+                  volumeMounts:
+                  - name: workspace
+                    mountPath: /workspace
+                  - name: registry-creds
+                    mountPath: /kaniko/.docker
+                volumes:
+                - name: workspace
+                  emptyDir: {}
+                - name: registry-creds
+                  secret:
+                    secretName: gitea-registry-creds
+                    items:
+                    - key: .dockerconfigjson
+                      path: config.json
+          EOF
+          JOB=kaniko-frontend-${{ gitea.sha }}
+          until kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
+            sleep 10
+          done
+          STATUS=$(kubectl get job $JOB -n marblerun -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+          echo "Job finished with: $STATUS"
+          echo "$STATUS" | grep -q "Complete" || { kubectl logs -n marblerun -l job-name=$JOB --tail=100 2>&1; exit 1; }
+
+      - name: Rolling restart frontend
+        run: |
+          kubectl rollout restart deployment/marblerun-frontend -n marblerun
+          kubectl rollout status deployment/marblerun-frontend -n marblerun --timeout=300s

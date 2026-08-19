@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Agent, Message } from '@/types'
+import type { Agent, Message } from '@/types'
 import { agentApi } from '@/lib/api'
 
 interface ChatInterfaceProps {
@@ -15,12 +15,8 @@ export default function ChatInterface({ agent, onBack }: ChatInterfaceProps) {
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
   useEffect(() => {
-    scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
   const sendMessage = async () => {
@@ -33,36 +29,34 @@ export default function ChatInterface({ agent, onBack }: ChatInterfaceProps) {
       timestamp: new Date(),
     }
 
-    setMessages(prev => [...prev, userMessage])
+    const next = [...messages, userMessage]
+    setMessages(next)
     setInput('')
     setIsLoading(true)
 
     try {
-      const response = await agentApi.chat(agent.name, input)
-      
-      const agentMessage: Message = {
+      const history = next.map(m => ({ role: m.sender === 'user' ? 'user' : 'assistant', content: m.content }))
+      const response = await agentApi.chat(agent.name, input, history.slice(0, -1))
+
+      setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         content: response.response,
         sender: 'agent',
         timestamp: new Date(),
-      }
-
-      setMessages(prev => [...prev, agentMessage])
-    } catch (error) {
-      console.error('Failed to send message:', error)
-      const errorMessage: Message = {
+      }])
+    } catch {
+      setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         content: 'Sorry, I encountered an error. Please try again.',
         sender: 'agent',
         timestamp: new Date(),
-      }
-      setMessages(prev => [...prev, errorMessage])
+      }])
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       sendMessage()
@@ -70,74 +64,64 @@ export default function ChatInterface({ agent, onBack }: ChatInterfaceProps) {
   }
 
   return (
-    <div className="h-screen flex flex-col">
-      {/* Header */}
+    <div className="h-[calc(100vh-3.5rem)] flex flex-col">
       <div className="bg-white border-b border-gray-200 px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={onBack}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <div>
-              <h2 className="text-xl font-semibold text-gray-900">{agent.display_name}</h2>
-              <p className="text-sm text-gray-500">{agent.description}</p>
-            </div>
+        <div className="flex items-center space-x-4">
+          <button onClick={onBack} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">{agent.display_name}</h2>
+            <p className="text-xs text-gray-400">{agent.description}</p>
           </div>
         </div>
       </div>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto p-6 space-y-4">
-        {messages.map((message) => (
-          <div
-            key={message.id}
-            className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
+        {messages.length === 0 && (
+          <div className="text-center text-gray-400 text-sm mt-16">
+            Start a conversation with {agent.display_name}
+          </div>
+        )}
+        {messages.map(message => (
+          <div key={message.id} className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`chat-bubble ${message.sender}`}>
-              <p className="whitespace-pre-wrap">{message.content}</p>
-              <p className="text-xs opacity-70 mt-1">
-                {message.timestamp.toLocaleTimeString()}
-              </p>
+              <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+              <p className="text-xs opacity-60 mt-1">{message.timestamp.toLocaleTimeString()}</p>
             </div>
           </div>
         ))}
-        
         {isLoading && (
           <div className="flex justify-start">
             <div className="chat-bubble agent">
               <div className="typing-indicator">
-                <div className="typing-dot"></div>
-                <div className="typing-dot"></div>
-                <div className="typing-dot"></div>
+                <div className="typing-dot" />
+                <div className="typing-dot" />
+                <div className="typing-dot" />
               </div>
             </div>
           </div>
         )}
-        
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input */}
-      <div className="bg-white border-t border-gray-200 p-6">
-        <div className="flex space-x-4">
+      <div className="bg-white border-t border-gray-200 p-4">
+        <div className="flex space-x-3">
           <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyPress={handleKeyPress}
-            placeholder={`Message ${agent.display_name}...`}
-            className="flex-1 border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={`Message ${agent.display_name}…`}
+            className="flex-1 border border-gray-300 rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent resize-none"
             rows={1}
             disabled={isLoading}
           />
           <button
             onClick={sendMessage}
             disabled={!input.trim() || isLoading}
-            className="bg-primary-500 text-white px-6 py-2 rounded-lg hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             Send
           </button>
@@ -145,4 +129,4 @@ export default function ChatInterface({ agent, onBack }: ChatInterfaceProps) {
       </div>
     </div>
   )
-} 
+}
