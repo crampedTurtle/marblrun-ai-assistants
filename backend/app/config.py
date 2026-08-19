@@ -12,7 +12,7 @@ class Settings:
 
     # Ollama (OpenAI-compatible)
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://vm-ai2.home.lan:11434")
-    AGENT_MODEL: str = os.getenv("AGENT_MODEL", "qwen2.5")
+    AGENT_MODEL: str = os.getenv("AGENT_MODEL", "qwen2.5:7b-instruct")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "mxbai-embed-large")
     VECTOR_SIZE: int = int(os.getenv("VECTOR_SIZE", "1024"))
 
